@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include "harness/unity.h"
 #include "../src/lab.h"
+#include "malformed-frames.h"
 
 void setUp(void) {}
 void tearDown(void) {}
@@ -45,9 +46,161 @@ void test_report_can_be_read_from_tmpfile(void) {
     TEST_ASSERT_EQUAL(0,run_capture(capture,sizeof(capture),file,false,error,sizeof(error)));
     rewind(file);TEST_ASSERT_EQUAL(1,fread(&byte,1,1,file));TEST_ASSERT_EQUAL('\n',byte);fclose(file);
 }
+static const uint8_t big_endian_capture[] = {
+    0xa1,0xb2,0xc3,0xd4, 0,2,0,4, 0,0,0,0, 0,0,0,0,
+    0,0,0xff,0xff, 0,0,0,1,
+    0,0,0,1, 0,0,0,2, 0,0,0,3, 0,0,0,4, 9,8,7
+};
+
+void test_big_endian_record(void) {
+    PcapReader reader;
+    PcapRecord record;
+    TEST_ASSERT_EQUAL(PCAP_OK, pcap_reader_open(&reader, big_endian_capture,
+                                               sizeof(big_endian_capture)));
+    TEST_ASSERT_FALSE(reader.little_endian);
+    TEST_ASSERT_EQUAL(PCAP_OK, pcap_reader_next(&reader, &record));
+    TEST_ASSERT_EQUAL_UINT32(1, record.seconds);
+    TEST_ASSERT_EQUAL_UINT32(2, record.microseconds);
+    TEST_ASSERT_EQUAL_UINT32(3, record.captured_length);
+    TEST_ASSERT_EQUAL_UINT32(4, record.original_length);
+    TEST_ASSERT_TRUE(record.data == big_endian_capture + 40);
+    TEST_ASSERT_EQUAL(PCAP_DONE, pcap_reader_next(&reader, &record));
+}
+
+void test_truncated_pcap_records(void) {
+    PcapReader reader;
+    PcapRecord record;
+    TEST_ASSERT_EQUAL(PCAP_OK, pcap_reader_open(&reader, big_endian_capture, 39));
+    TEST_ASSERT_EQUAL(PCAP_TRUNCATED_RECORD_HEADER, pcap_reader_next(&reader, &record));
+    TEST_ASSERT_EQUAL(PCAP_OK, pcap_reader_open(&reader, big_endian_capture, 42));
+    TEST_ASSERT_EQUAL(PCAP_TRUNCATED_RECORD_DATA, pcap_reader_next(&reader, &record));
+    TEST_ASSERT_EQUAL_STRING("record header is truncated",
+                             pcap_status_message(PCAP_TRUNCATED_RECORD_HEADER));
+    TEST_ASSERT_EQUAL_STRING("record data is truncated",
+                             pcap_status_message(PCAP_TRUNCATED_RECORD_DATA));
+}
+
+void test_malformed_frames_from_task_one(void) {
+    for (size_t i = 0; i < sizeof(malformed_frames) / sizeof(malformed_frames[0]); ++i) {
+        FILE *file = tmpfile();
+        FlowTable flows;
+        char line[128] = {0};
+        TEST_ASSERT_NOT_NULL(file);
+        flow_table_init(&flows);
+        TEST_ASSERT_TRUE(decode_frame(malformed_frames[i].bytes, malformed_frames[i].length,
+                                     (uint32_t)malformed_frames[i].length, file, &flows));
+        rewind(file);
+        size_t length = fread(line, 1, sizeof(line) - 1, file);
+        fclose(file);
+        TEST_ASSERT_TRUE(length > 0);
+        TEST_ASSERT_EQUAL_STRING(malformed_frames[i].line, line);
+        TEST_ASSERT_EQUAL_UINT(0, flows.count);
+        flow_table_destroy(&flows);
+    }
+}
+
+void test_checksum_odd_length_and_double_carry(void) {
+    const uint8_t odd[] = {0x01, 0x02, 0x03};
+    const uint8_t double_carry[] = {0xff, 0xff, 0xff, 0xff, 0x00, 0x01};
+    TEST_ASSERT_EQUAL_HEX16(0xfbfd, internet_checksum(odd, sizeof(odd)));
+    TEST_ASSERT_EQUAL_HEX16(0xfffe, internet_checksum(double_carry, sizeof(double_carry)));
+}
+
+/* IPv4 has four option bytes, UDP has three payload bytes, and Ethernet is padded. */
+static const uint8_t padded_udp[60] = {
+    0,0,0,0,0,0, 0,0,0,0,0,0, 0x08,0x00,
+    0x46,0,0,35, 0,0,0,0, 64,17,0x64,0xc7, 10,0,0,1, 10,0,0,2,
+    1,1,0,0,
+    0x13,0x88,0x17,0x70, 0,11,0xbc,0xdb, 1,2,3,
+    0xaa,0xbb,0xcc,0xdd,0xee,0xff,0xaa,0xbb,0xcc,0xdd,0xee
+};
+
+void test_options_padding_and_transport_checksum(void) {
+    EthernetHeader eth;
+    Ipv4Header ip;
+    UdpHeader udp;
+    TEST_ASSERT_EQUAL(PARSE_OK, parse_ethernet(padded_udp, sizeof(padded_udp), &eth));
+    TEST_ASSERT_EQUAL_UINT(46, eth.payload_length);
+    TEST_ASSERT_EQUAL(PARSE_OK, parse_ipv4(eth.payload, eth.payload_length, &ip));
+    TEST_ASSERT_EQUAL_UINT(24, ip.header_length);
+    TEST_ASSERT_TRUE(ip.payload == padded_udp + 38);
+    TEST_ASSERT_TRUE(ip.checksum_valid);
+    TEST_ASSERT_EQUAL_UINT(11, ip.payload_length);
+    TEST_ASSERT_EQUAL(PARSE_OK, parse_udp(ip.payload, ip.payload_length, &udp));
+    TEST_ASSERT_EQUAL_UINT(5000, udp.source_port);
+    TEST_ASSERT_EQUAL_UINT(3, udp.payload_length);
+    TEST_ASSERT_TRUE(transport_checksum_valid(&ip, ip.payload, ip.payload_length));
+    TEST_ASSERT_FALSE(transport_checksum_valid(&ip, ip.payload, ip.payload_length - 1));
+}
+
+void test_valid_arp_and_tcp_headers(void) {
+    const uint8_t arp_bytes[28] = {
+        0,1,8,0,6,4,0,1, 0,1,2,3,4,5, 10,0,0,1,
+        0,0,0,0,0,0, 10,0,0,2
+    };
+    const uint8_t tcp_bytes[21] = {
+        0x13,0x88,0,80, 0,0,0,42, 0,0,0,43, 0x50,0x12,
+        4,0,0,0,0,0,0xab
+    };
+    ArpHeader arp;
+    TcpHeader tcp;
+    TEST_ASSERT_EQUAL(PARSE_OK, parse_arp(arp_bytes, sizeof(arp_bytes), &arp));
+    TEST_ASSERT_EQUAL_UINT(1, arp.operation);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(arp_bytes + 24, arp.target_ip, 4);
+    TEST_ASSERT_EQUAL(PARSE_OK, parse_tcp(tcp_bytes, sizeof(tcp_bytes), &tcp));
+    TEST_ASSERT_EQUAL_UINT(80, tcp.destination_port);
+    TEST_ASSERT_EQUAL_UINT32(42, tcp.sequence);
+    TEST_ASSERT_EQUAL_UINT32(43, tcp.acknowledgement);
+    TEST_ASSERT_EQUAL_HEX8(0x12, tcp.flags);
+    TEST_ASSERT_EQUAL_UINT(1, tcp.payload_length);
+}
+
+void test_snaplen_and_bidirectional_flow_report(void) {
+    const uint8_t reply[49] = {
+        0,0,0,0,0,0, 0,0,0,0,0,0, 0x08,0x00,
+        0x46,0,0,35, 0,0,0,0, 64,17,0x64,0xc7, 10,0,0,2, 10,0,0,1,
+        1,1,0,0,
+        0x17,0x70,0x13,0x88, 0,11,0xbc,0xdb, 1,2,3
+    };
+    FlowTable flows;
+    FILE *file = tmpfile();
+    char report[256] = {0};
+    TEST_ASSERT_NOT_NULL(file);
+    flow_table_init(&flows);
+    TEST_ASSERT_NULL(flows.items);
+    TEST_ASSERT_EQUAL_UINT(0, flows.capacity);
+    TEST_ASSERT_TRUE(decode_frame(padded_udp, 46, sizeof(padded_udp), file, &flows));
+    fputc('\n', file);
+    TEST_ASSERT_TRUE(decode_frame(reply, sizeof(reply), sizeof(reply), file, &flows));
+    fputc('\n', file);
+    TEST_ASSERT_EQUAL_UINT(1, flows.count);
+    TEST_ASSERT_EQUAL_UINT64(2, flows.items[0].packets);
+    TEST_ASSERT_EQUAL_UINT64(109, flows.items[0].bytes);
+    TEST_ASSERT_TRUE(write_flow_report(file, &flows));
+    rewind(file);
+    TEST_ASSERT_TRUE(fread(report, 1, sizeof(report) - 1, file) > 0);
+    fclose(file);
+    TEST_ASSERT_EQUAL_STRING(
+        "UDP 10.0.0.1:5000 > 10.0.0.2:6000 len=3 cksum=partial\n"
+        "UDP 10.0.0.2:6000 > 10.0.0.1:5000 len=3 cksum=ok\n"
+        "UDP 10.0.0.1:5000 <> 10.0.0.2:6000 packets=2 bytes=109\n", report);
+    flow_table_destroy(&flows);
+    TEST_ASSERT_NULL(flows.items);
+    TEST_ASSERT_EQUAL_UINT(0, flows.count);
+    TEST_ASSERT_EQUAL_UINT(0, flows.capacity);
+}
+
 int main(void) {
     UNITY_BEGIN();RUN_TEST(test_pcap_reader_rejects_seven_byte_header);
     RUN_TEST(test_pcap_reader_hands_out_record_without_copying);RUN_TEST(test_each_header_parser_is_bounded);
     RUN_TEST(test_parsers_reject_illegal_lengths);RUN_TEST(test_formatters_and_checksum);
-    RUN_TEST(test_report_can_be_read_from_tmpfile);return UNITY_END();
+    RUN_TEST(test_report_can_be_read_from_tmpfile);
+    RUN_TEST(test_big_endian_record);
+    RUN_TEST(test_truncated_pcap_records);
+    RUN_TEST(test_malformed_frames_from_task_one);
+    RUN_TEST(test_checksum_odd_length_and_double_carry);
+    RUN_TEST(test_options_padding_and_transport_checksum);
+    RUN_TEST(test_valid_arp_and_tcp_headers);
+    RUN_TEST(test_snaplen_and_bidirectional_flow_report);
+    return UNITY_END();
 }
