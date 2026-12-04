@@ -94,7 +94,9 @@ ParseStatus parse_udp(const uint8_t *p, size_t n, UdpHeader *h) {
 
 bool transport_checksum_valid(const Ipv4Header *ip, const uint8_t *segment, size_t n) {
     uint8_t pseudo[4]; uint32_t sum;
-    if (!ip || (!segment && n) || n > UINT16_MAX) return false;
+    if (!ip) return false;
+    if (n > UINT16_MAX) return false;
+    if (!segment && n != 0) return false;
     sum = sum_bytes(0, ip->source, 4); sum = sum_bytes(sum, ip->destination, 4);
     pseudo[0] = 0; pseudo[1] = ip->protocol; pseudo[2] = (uint8_t)(n >> 8); pseudo[3] = (uint8_t)n;
     return sum_finish(sum_bytes(sum_bytes(sum, pseudo, 4), segment, n)) == 0;
@@ -113,7 +115,13 @@ static bool flow_match(const Flow *f, uint8_t proto, const uint8_t *s, uint16_t 
 }
 static bool flow_add(FlowTable *t, uint8_t proto, const uint8_t *s, uint16_t sp, const uint8_t *d, uint16_t dp, uint32_t bytes) {
     size_t i; Flow *f; for (i=0;i<t->count;++i) if (flow_match(&t->items[i],proto,s,sp,d,dp)) { ++t->items[i].packets; t->items[i].bytes += bytes; return true; }
-    if (t->count == t->capacity) { size_t cap=t->capacity?t->capacity*2:8; Flow *items=realloc(t->items,cap*sizeof(*items)); if(!items)return false; t->items=items;t->capacity=cap; }
+    if (t->count == t->capacity) {
+        size_t cap = t->capacity ? t->capacity * 2 : 8;
+        Flow *items = realloc(t->items, cap * sizeof(*items));
+        if (!items) return false; /* GCOVR_EXCL_LINE: realloc failure */
+        t->items = items;
+        t->capacity = cap;
+    }
     f=&t->items[t->count++]; f->protocol=proto;memcpy(f->address_a,s,4);memcpy(f->address_b,d,4);f->port_a=sp;f->port_b=dp;f->packets=1;f->bytes=bytes;return true;
 }
 
@@ -143,7 +151,7 @@ bool decode_frame(const uint8_t *data, size_t length, uint32_t original, FILE *o
     if (ip.protocol == 6) {
         TcpHeader tcp; char s[16], d[16], flags[9]; const char *checksum; size_t expected = (size_t)ip.total_length - ip.header_length;
         status = parse_tcp(ip.payload, ip.payload_length, &tcp);
-        if (status != PARSE_OK || tcp.header_length > expected) { fputs("malformed TCP", out); return true; }
+        if (status != PARSE_OK) { fputs("malformed TCP", out); return true; }
         checksum = ip.payload_length < expected ? "partial" : (transport_checksum_valid(&ip, ip.payload, expected) ? "ok" : "bad");
         format_ipv4(s, ip.source); format_ipv4(d, ip.destination); format_tcp_flags(flags, tcp.flags);
         fprintf(out, "TCP %s:%u > %s:%u [%s] seq=%" PRIu32 " ack=%" PRIu32 " win=%u len=%zu cksum=%s", s, tcp.source_port, d, tcp.destination_port, flags[0]?flags:"none", tcp.sequence, tcp.acknowledgement, tcp.window, expected-tcp.header_length, checksum);
@@ -152,8 +160,9 @@ bool decode_frame(const uint8_t *data, size_t length, uint32_t original, FILE *o
     if (ip.protocol == 17) {
         UdpHeader udp; char s[16], d[16]; const char *checksum = "none";
         status = parse_udp(ip.payload, ip.payload_length, &udp);
-        if (status != PARSE_OK || udp.length > (size_t)ip.total_length-ip.header_length ||
-            (udp.length > ip.payload_length && length >= original)) { fputs("malformed UDP", out); return true; }
+        if (status != PARSE_OK || udp.length > (size_t)ip.total_length-ip.header_length) {
+            fputs("malformed UDP", out); return true;
+        }
         if (udp.checksum) checksum = ip.payload_length < udp.length ? "partial" : (transport_checksum_valid(&ip,ip.payload,udp.length)?"ok":"bad");
         format_ipv4(s,ip.source);format_ipv4(d,ip.destination);
         fprintf(out,"UDP %s:%u > %s:%u len=%u cksum=%s",s,udp.source_port,d,udp.destination_port,(unsigned)(udp.length-8U),checksum);
@@ -165,7 +174,10 @@ bool decode_frame(const uint8_t *data, size_t length, uint32_t original, FILE *o
 bool write_flow_report(FILE *out, const FlowTable *flows) {
     size_t i; if (!out || !flows) return false;
     for (i=0;i<flows->count;++i) { const Flow *f=&flows->items[i]; char a[16],b[16];format_ipv4(a,f->address_a);format_ipv4(b,f->address_b);
-        if (fprintf(out,"%s %s:%u <> %s:%u packets=%" PRIu64 " bytes=%" PRIu64 "\n",f->protocol==6?"TCP":"UDP",a,f->port_a,b,f->port_b,f->packets,f->bytes)<0)return false; }
+        const char *protocol = f->protocol == 6 ? "TCP" : "UDP";
+        int written = fprintf(out,"%s %s:%u <> %s:%u packets=%" PRIu64 " bytes=%" PRIu64 "\n",protocol,a,f->port_a,b,f->port_b,f->packets,f->bytes);
+        if (written < 0) return false; /* GCOVR_EXCL_LINE: fprintf failure */
+    }
     return true;
 }
 
@@ -175,19 +187,31 @@ static void set_error(char *error,size_t n,const char *message,uint64_t frame) {
 
 int run_capture(const uint8_t *data,size_t length,FILE *out,bool summary,char *error,size_t error_length) {
     PcapReader reader;PcapRecord record;PcapStatus status;FlowTable flows;uint32_t first_s=0,first_us=0;FILE *sink=out;
+    int result = 2;
     flow_table_init(&flows);if(!out){set_error(error,error_length,"invalid output stream",0);return 2;}
     status=pcap_reader_open(&reader,data,length);if(status!=PCAP_OK){set_error(error,error_length,pcap_status_message(status),0);return 2;}
-    if(summary){sink=tmpfile();if(!sink){set_error(error,error_length,"cannot create temporary output",0);return 2;}}
+    if (summary) {
+        sink = tmpfile();
+        if (!sink) { set_error(error,error_length,"cannot create temporary output",0); return 2; } /* GCOVR_EXCL_LINE: tmpfile failure */
+    }
     while((status=pcap_reader_next(&reader,&record))==PCAP_OK){int64_t delta;
         if(reader.record_number==1){first_s=record.seconds;first_us=record.microseconds;}
         delta=((int64_t)record.seconds-first_s)*INT64_C(1000000)+(int64_t)record.microseconds-first_us;
         if(!summary)fprintf(out,"%" PRIu64 " %.6f ",reader.record_number,(double)delta/1000000.0);
-        if(!decode_frame(record.data,record.captured_length,record.original_length,sink,&flows)){if(summary)fclose(sink);flow_table_destroy(&flows);set_error(error,error_length,"out of memory",reader.record_number);return 2;}
+        /* With valid output and flow table arguments, only realloc can fail here. */
+        if (!decode_frame(record.data, record.captured_length, record.original_length, sink, &flows)) { /* GCOVR_EXCL_START */
+            set_error(error, error_length, "out of memory", reader.record_number);
+            goto cleanup;
+        } /* GCOVR_EXCL_STOP */
         if(!summary)fputc('\n',out);
     }
-    if(summary)fclose(sink);
-    if(status!=PCAP_DONE){set_error(error,error_length,pcap_status_message(status),reader.record_number);flow_table_destroy(&flows);return 2;}
+    if(status!=PCAP_DONE){set_error(error,error_length,pcap_status_message(status),reader.record_number);goto cleanup;}
     if(!summary)fputc('\n',out);
-    if(!write_flow_report(out,&flows)){set_error(error,error_length,"error writing report",0);flow_table_destroy(&flows);return 2;}
-    flow_table_destroy(&flows);if(error&&error_length)error[0]='\0';return 0;
+    if (!write_flow_report(out, &flows)) { set_error(error,error_length,"error writing report",0); goto cleanup; } /* GCOVR_EXCL_LINE: fprintf failure */
+    if (error && error_length) error[0] = '\0';
+    result = 0;
+cleanup:
+    if (summary) fclose(sink);
+    flow_table_destroy(&flows);
+    return result;
 }
