@@ -208,10 +208,10 @@ void test_reader_rejects_invalid_arguments_and_fields(void) {
     TEST_ASSERT_EQUAL(PCAP_TRUNCATED_RECORD_HEADER, pcap_reader_next(&reader, &record));
     bytes[3] = 0x4d;
     bytes[2] = 0x3c;
-    TEST_ASSERT_EQUAL(PCAP_OK, pcap_reader_open(&reader, bytes, sizeof(bytes)));
+    TEST_ASSERT_EQUAL(PCAP_BAD_MAGIC, pcap_reader_open(&reader, bytes, sizeof(bytes)));
     memcpy(bytes, little_nano, 4);
     bytes[4] = 2; bytes[5] = 0; bytes[20] = 1; bytes[23] = 0;
-    TEST_ASSERT_EQUAL(PCAP_OK, pcap_reader_open(&reader, bytes, sizeof(bytes)));
+    TEST_ASSERT_EQUAL(PCAP_BAD_MAGIC, pcap_reader_open(&reader, bytes, sizeof(bytes)));
     memcpy(bytes, pcapng, 4);
     TEST_ASSERT_EQUAL(PCAP_NG_FORMAT, pcap_reader_open(&reader, bytes, sizeof(bytes)));
     for (size_t i = 0; i < sizeof(pcapng); ++i) {

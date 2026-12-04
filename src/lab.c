@@ -13,8 +13,8 @@ PcapStatus pcap_reader_open(PcapReader *r, const uint8_t *data, size_t length) {
     memset(r, 0, sizeof(*r));
     if (length < 24) return PCAP_TRUNCATED_HEADER;
     if (data[0] == 0x0a && data[1] == 0x0d && data[2] == 0x0d && data[3] == 0x0a) return PCAP_NG_FORMAT;
-    if (f32(data, true) == UINT32_C(0xa1b2c3d4) || f32(data, true) == UINT32_C(0xa1b23c4d)) r->little_endian = true;
-    else if (f32(data, false) == UINT32_C(0xa1b2c3d4) || f32(data, false) == UINT32_C(0xa1b23c4d)) r->little_endian = false;
+    if (f32(data, true) == UINT32_C(0xa1b2c3d4)) r->little_endian = true;
+    else if (f32(data, false) == UINT32_C(0xa1b2c3d4)) r->little_endian = false;
     else return PCAP_BAD_MAGIC;
     if (f16(data + 4, r->little_endian) != 2) return PCAP_BAD_VERSION;
     if (f32(data + 20, r->little_endian) != 1) return PCAP_BAD_LINKTYPE;
