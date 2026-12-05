@@ -53,25 +53,32 @@ const char *pcap_status_message(PcapStatus s) {
 
 static uint32_t sum_bytes(uint32_t sum, const uint8_t *p, size_t n) {
     size_t i = 0; while (i + 1 < n) { sum += be16(p + i); i += 2; }
-    if (i < n) sum += (uint32_t)p[i] << 8; return sum;
+    if (i < n) {
+        sum += (uint32_t)p[i] << 8;
+    }
+    return sum;
 }
 static uint16_t sum_finish(uint32_t sum) { while (sum >> 16) sum = (sum & UINT32_C(0xffff)) + (sum >> 16); return (uint16_t)~sum; }
 uint16_t internet_checksum(const uint8_t *p, size_t n) { return (!p && n) ? 0 : sum_finish(sum_bytes(0, p, n)); }
 bool internet_checksum_valid(const uint8_t *p, size_t n) { return (!p && n) ? false : internet_checksum(p, n) == 0; }
 
 ParseStatus parse_ethernet(const uint8_t *p, size_t n, EthernetHeader *h) {
-    if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 14) return PARSE_TRUNCATED;
+    if (!h || (!p && n)) return PARSE_ILLEGAL;
+    if (n < 14) return PARSE_TRUNCATED;
     memcpy(h->destination, p, 6); memcpy(h->source, p + 6, 6); h->type = be16(p + 12); h->payload = p + 14; h->payload_length = n - 14; return PARSE_OK;
 }
 ParseStatus parse_arp(const uint8_t *p, size_t n, ArpHeader *h) {
-    if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 8) return PARSE_TRUNCATED;
+    if (!h || (!p && n)) return PARSE_ILLEGAL;
+    if (n < 8) return PARSE_TRUNCATED;
     if (be16(p) != 1 || be16(p + 2) != UINT16_C(0x0800) || p[4] != 6 || p[5] != 4) return PARSE_ILLEGAL;
-    if (n < 28) return PARSE_TRUNCATED; h->operation = be16(p + 6);
+    if (n < 28) return PARSE_TRUNCATED;
+    h->operation = be16(p + 6);
     memcpy(h->sender_mac, p + 8, 6); memcpy(h->sender_ip, p + 14, 4); memcpy(h->target_mac, p + 18, 6); memcpy(h->target_ip, p + 24, 4); return PARSE_OK;
 }
 ParseStatus parse_ipv4(const uint8_t *p, size_t n, Ipv4Header *h) {
     size_t hl; uint16_t total;
-    if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 20) return PARSE_TRUNCATED;
+    if (!h || (!p && n)) return PARSE_ILLEGAL;
+    if (n < 20) return PARSE_TRUNCATED;
     if ((p[0] >> 4) != 4 || (p[0] & 15U) < 5) return PARSE_ILLEGAL;
     hl = (size_t)(p[0] & 15U) * 4; if (hl > n) return PARSE_TRUNCATED;
     total = be16(p + 2); if (total < hl) return PARSE_ILLEGAL;
@@ -105,7 +112,12 @@ void format_ipv4(char out[16], const uint8_t a[4]) { if (!out) return; if (!a) {
 void format_mac(char out[18], const uint8_t a[6]) { if (!out) return; if (!a) { out[0] = '\0'; return; } (void)snprintf(out, 18, "%02x:%02x:%02x:%02x:%02x:%02x", a[0], a[1], a[2], a[3], a[4], a[5]); }
 void format_tcp_flags(char out[9], uint8_t flags) {
     static const char letters[] = "FSRPUEW"; static const uint8_t masks[] = {1,2,4,8,32,64,128}; size_t i, used = 0;
-    if (!out) return; for (i = 0; i < sizeof(masks); ++i) if (flags & masks[i]) out[used++] = letters[i]; if (flags & 16U) out[used++] = '.'; out[used] = '\0';
+    if (!out) return;
+    for (i = 0; i < sizeof(masks); ++i) {
+        if (flags & masks[i]) out[used++] = letters[i];
+    }
+    if (flags & 16U) out[used++] = '.';
+    out[used] = '\0';
 }
 
 void flow_table_init(FlowTable *t) { if (t) memset(t, 0, sizeof(*t)); }
@@ -182,7 +194,12 @@ bool write_flow_report(FILE *out, const FlowTable *flows) {
 }
 
 static void set_error(char *error,size_t n,const char *message,uint64_t frame) {
-    if (!error || !n) return; if(frame)(void)snprintf(error,n,"%s at frame %" PRIu64,message,frame);else(void)snprintf(error,n,"%s",message);
+    if (!error || !n) return;
+    if (frame) {
+        (void)snprintf(error, n, "%s at frame %" PRIu64, message, frame);
+    } else {
+        (void)snprintf(error, n, "%s", message);
+    }
 }
 
 int run_capture(const uint8_t *data,size_t length,FILE *out,bool summary,char *error,size_t error_length) {
