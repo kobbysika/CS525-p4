@@ -1,6 +1,6 @@
 # Submission Report
 
-- Submission generated at 12/05/2026 at 02:10:45
+- Submission generated at 12/05/2026 at 02:58:12
 
 - Machine info: Linux runnervm5g69j 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux
 
@@ -133,54 +133,6 @@ mkdir -p build/release
 cc -Wall -Wextra -O2 -fPIE -MMD -MP -Wformat -Wformat=2 -Wconversion -Wsign-conversion -Wimplicit-fallthrough -fstack-protector-strong -Werror=format-security -Werror=implicit -Werror=incompatible-pointer-types -Werror=int-conversion -c src/main.c -o build/release/main.c.o
 mkdir -p build/release
 cc -Wall -Wextra -O2 -fPIE -MMD -MP -Wformat -Wformat=2 -Wconversion -Wsign-conversion -Wimplicit-fallthrough -fstack-protector-strong -Werror=format-security -Werror=implicit -Werror=incompatible-pointer-types -Werror=int-conversion -c src/lab.c -o build/release/lab.c.o
-src/lab.c: In function ‘sum_bytes’:
-src/lab.c:56:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
-   56 |     if (i < n) sum += (uint32_t)p[i] << 8; return sum;
-      |     ^~
-src/lab.c:56:44: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
-   56 |     if (i < n) sum += (uint32_t)p[i] << 8; return sum;
-      |                                            ^~~~~~
-src/lab.c: In function ‘parse_ethernet’:
-src/lab.c:63:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
-   63 |     if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 14) return PARSE_TRUNCATED;
-      |     ^~
-src/lab.c:63:48: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
-   63 |     if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 14) return PARSE_TRUNCATED;
-      |                                                ^~
-src/lab.c: In function ‘parse_arp’:
-src/lab.c:67:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
-   67 |     if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 8) return PARSE_TRUNCATED;
-      |     ^~
-src/lab.c:67:48: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
-   67 |     if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 8) return PARSE_TRUNCATED;
-      |                                                ^~
-src/lab.c:69:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
-   69 |     if (n < 28) return PARSE_TRUNCATED; h->operation = be16(p + 6);
-      |     ^~
-src/lab.c:69:41: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
-   69 |     if (n < 28) return PARSE_TRUNCATED; h->operation = be16(p + 6);
-      |                                         ^
-src/lab.c: In function ‘parse_ipv4’:
-src/lab.c:74:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
-   74 |     if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 20) return PARSE_TRUNCATED;
-      |     ^~
-src/lab.c:74:48: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
-   74 |     if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 20) return PARSE_TRUNCATED;
-      |                                                ^~
-src/lab.c: In function ‘format_tcp_flags’:
-src/lab.c:108:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
-  108 |     if (!out) return; for (i = 0; i < sizeof(masks); ++i) if (flags & masks[i]) out[used++] = letters[i]; if (flags & 16U) out[used++] = '.'; out[used] = '\0';
-      |     ^~
-src/lab.c:108:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
-  108 |     if (!out) return; for (i = 0; i < sizeof(masks); ++i) if (flags & masks[i]) out[used++] = letters[i]; if (flags & 16U) out[used++] = '.'; out[used] = '\0';
-      |                       ^~~
-src/lab.c: In function ‘set_error’:
-src/lab.c:185:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
-  185 |     if (!error || !n) return; if(frame)(void)snprintf(error,n,"%s at frame %" PRIu64,message,frame);else(void)snprintf(error,n,"%s",message);
-      |     ^~
-src/lab.c:185:31: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
-  185 |     if (!error || !n) return; if(frame)(void)snprintf(error,n,"%s at frame %" PRIu64,message,frame);else(void)snprintf(error,n,"%s",message);
-      |                               ^~
 cc -Wall -Wextra -O2 -fPIE -MMD -MP -Wformat -Wformat=2 -Wconversion -Wsign-conversion -Wimplicit-fallthrough -fstack-protector-strong -Werror=format-security -Werror=implicit -Werror=incompatible-pointer-types -Werror=int-conversion build/release/main.c.o build/release/lab.c.o -o build/release/myapp 
 make[1]: Leaving directory '/home/runner/work/CS525-p4/CS525-p4'
 make[1]: Entering directory '/home/runner/work/CS525-p4/CS525-p4'
@@ -275,9 +227,9 @@ Directory: .
 ------------------------------------------------------------------------------
 File                                         Lines     Exec  Cover   Missing
 ------------------------------------------------------------------------------
-src/lab.c                                      161      161   100%
+src/lab.c                                      174      174   100%
 ------------------------------------------------------------------------------
-TOTAL                                          161      161   100%
+TOTAL                                          174      174   100%
 ------------------------------------------------------------------------------
 ```
 
@@ -375,25 +327,32 @@ const char *pcap_status_message(PcapStatus s) {
 
 static uint32_t sum_bytes(uint32_t sum, const uint8_t *p, size_t n) {
     size_t i = 0; while (i + 1 < n) { sum += be16(p + i); i += 2; }
-    if (i < n) sum += (uint32_t)p[i] << 8; return sum;
+    if (i < n) {
+        sum += (uint32_t)p[i] << 8;
+    }
+    return sum;
 }
 static uint16_t sum_finish(uint32_t sum) { while (sum >> 16) sum = (sum & UINT32_C(0xffff)) + (sum >> 16); return (uint16_t)~sum; }
 uint16_t internet_checksum(const uint8_t *p, size_t n) { return (!p && n) ? 0 : sum_finish(sum_bytes(0, p, n)); }
 bool internet_checksum_valid(const uint8_t *p, size_t n) { return (!p && n) ? false : internet_checksum(p, n) == 0; }
 
 ParseStatus parse_ethernet(const uint8_t *p, size_t n, EthernetHeader *h) {
-    if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 14) return PARSE_TRUNCATED;
+    if (!h || (!p && n)) return PARSE_ILLEGAL;
+    if (n < 14) return PARSE_TRUNCATED;
     memcpy(h->destination, p, 6); memcpy(h->source, p + 6, 6); h->type = be16(p + 12); h->payload = p + 14; h->payload_length = n - 14; return PARSE_OK;
 }
 ParseStatus parse_arp(const uint8_t *p, size_t n, ArpHeader *h) {
-    if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 8) return PARSE_TRUNCATED;
+    if (!h || (!p && n)) return PARSE_ILLEGAL;
+    if (n < 8) return PARSE_TRUNCATED;
     if (be16(p) != 1 || be16(p + 2) != UINT16_C(0x0800) || p[4] != 6 || p[5] != 4) return PARSE_ILLEGAL;
-    if (n < 28) return PARSE_TRUNCATED; h->operation = be16(p + 6);
+    if (n < 28) return PARSE_TRUNCATED;
+    h->operation = be16(p + 6);
     memcpy(h->sender_mac, p + 8, 6); memcpy(h->sender_ip, p + 14, 4); memcpy(h->target_mac, p + 18, 6); memcpy(h->target_ip, p + 24, 4); return PARSE_OK;
 }
 ParseStatus parse_ipv4(const uint8_t *p, size_t n, Ipv4Header *h) {
     size_t hl; uint16_t total;
-    if (!h || (!p && n)) return PARSE_ILLEGAL; if (n < 20) return PARSE_TRUNCATED;
+    if (!h || (!p && n)) return PARSE_ILLEGAL;
+    if (n < 20) return PARSE_TRUNCATED;
     if ((p[0] >> 4) != 4 || (p[0] & 15U) < 5) return PARSE_ILLEGAL;
     hl = (size_t)(p[0] & 15U) * 4; if (hl > n) return PARSE_TRUNCATED;
     total = be16(p + 2); if (total < hl) return PARSE_ILLEGAL;
@@ -427,7 +386,12 @@ void format_ipv4(char out[16], const uint8_t a[4]) { if (!out) return; if (!a) {
 void format_mac(char out[18], const uint8_t a[6]) { if (!out) return; if (!a) { out[0] = '\0'; return; } (void)snprintf(out, 18, "%02x:%02x:%02x:%02x:%02x:%02x", a[0], a[1], a[2], a[3], a[4], a[5]); }
 void format_tcp_flags(char out[9], uint8_t flags) {
     static const char letters[] = "FSRPUEW"; static const uint8_t masks[] = {1,2,4,8,32,64,128}; size_t i, used = 0;
-    if (!out) return; for (i = 0; i < sizeof(masks); ++i) if (flags & masks[i]) out[used++] = letters[i]; if (flags & 16U) out[used++] = '.'; out[used] = '\0';
+    if (!out) return;
+    for (i = 0; i < sizeof(masks); ++i) {
+        if (flags & masks[i]) out[used++] = letters[i];
+    }
+    if (flags & 16U) out[used++] = '.';
+    out[used] = '\0';
 }
 
 void flow_table_init(FlowTable *t) { if (t) memset(t, 0, sizeof(*t)); }
@@ -504,7 +468,12 @@ bool write_flow_report(FILE *out, const FlowTable *flows) {
 }
 
 static void set_error(char *error,size_t n,const char *message,uint64_t frame) {
-    if (!error || !n) return; if(frame)(void)snprintf(error,n,"%s at frame %" PRIu64,message,frame);else(void)snprintf(error,n,"%s",message);
+    if (!error || !n) return;
+    if (frame) {
+        (void)snprintf(error, n, "%s at frame %" PRIu64, message, frame);
+    } else {
+        (void)snprintf(error, n, "%s", message);
+    }
 }
 
 int run_capture(const uint8_t *data,size_t length,FILE *out,bool summary,char *error,size_t error_length) {
@@ -1181,14 +1150,14 @@ static const struct {
 ```
 
 ## Scripts Files
-Report generated on 12/05/2026 at 02:10:47
+Report generated on 12/05/2026 at 02:58:13
 
 
 ---
 
 ## End of Report
 
-SHA-256 Hash of the report: a11d41b403289abf738d17f01179aee9d876d618876e52d43f0028943f005622
+SHA-256 Hash of the report: fa61d33a9971efd8267e5be824f661d0b9b41bfd3d290f440b5e5833e07ec8d1
 
 Do not edit the generated report. Any changes will be reported as academic dishonesty
 
