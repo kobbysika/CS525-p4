@@ -37,10 +37,11 @@ summary.
 
 ## Wireshark
 
-I used TShark, the command-line tool bundled with Wireshark, for this comparison.
-On `day-in-the-life.pcap`, the TCP and UDP conversation totals
-matched `myapp -s` for all five flows. The byte totals count original frame
-lengths in both directions.
+I opened `day-in-the-life.pcap` in the Wireshark desktop app and compared
+the **TCP** and **UDP** tabs under **Statistics → Conversations** with
+`myapp -s`. All five flows matched. I enabled **Display raw data** to read
+the exact TCP byte total. The totals count original frame lengths in both
+directions.
 
 | Protocol | Endpoints | Analyzer packets | Analyzer bytes | Wireshark packets | Wireshark bytes |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -50,9 +51,12 @@ lengths in both directions.
 | UDP | `68.85.2.101:51334 ↔ 68.87.71.226:53` | 2 | 164 | 2 | 164 |
 | UDP | `68.85.2.101:41337 ↔ 64.233.169.105:33434` | 1 | 82 | 1 | 82 |
 
-With TCP and UDP checksum validation enabled, TShark flagged only frame 15
-in the full capture. The analyzer also printed `cksum=bad` for that TCP
-frame. The raw TCP sequence and acknowledgment fields matched these samples.
+With TCP and UDP checksum validation enabled, Wireshark marked the TCP
+checksum in frame 15 as **Bad**. The packet contained `0xf96c` and Wireshark
+calculated `0xf56c`. The analyzer also printed `cksum=bad`. In frame 8,
+Wireshark marked the UDP checksum `0x6a18` as **Good** and showed a 32-byte
+payload, matching the analyzer's `len=32 cksum=ok`. The raw TCP sequence and
+acknowledgment fields in the packet details also matched the analyzer.
 
 | Frame | Raw sequence | Raw acknowledgment |
 | ---: | ---: | ---: |
@@ -61,7 +65,7 @@ frame. The raw TCP sequence and acknowledgment fields matched these samples.
 | 15 | 2215467234 | 3127851098 |
 
 In `snaplen.pcap`, frame 15 has 1514 bytes on the wire and 96 bytes captured.
-TShark still reports a TCP segment length of 1460 and labels the checksum
+Wireshark still reports a TCP segment length of 1460 and labels the checksum
 unverified because the packet was cut short during capture. The analyzer
 reports `len=1460 cksum=partial`. Both tools can read the TCP header and derive
 the original payload length. Validating the checksum requires the missing
